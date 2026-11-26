@@ -89,7 +89,7 @@ FakeReview/
 
 ```bash
 # 1. Clone o repositório
-git clone https://github.com/SEU-USUARIO/fakereview-br.git
+git clone https://github.com/emilyangelo/fakereview-br.git
 cd fakereview-br
 
 # 2. Crie e ative o ambiente virtual
