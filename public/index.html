@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FakeReview BR — Auditoria Inteligente de Segurança para E-commerce</title>
+  <meta
+    name="description"
+    content="Detecte links de lojas falsas (phishing), avaliações de robôs, comentários vazios e golpes de anúncio reciclado com Inteligência Artificial."
+  />
+  <link rel="icon" type="image/jpeg" href="logo.jpg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">
+          <img
+            src="logo.jpg"
+            alt="Logo FakeReview BR"
+            class="brand-logo-img"
+            width="48"
+            height="48"
+          />
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <h1 class="brand-title">FakeReview <span class="brand-accent">BR</span></h1>
+            <span class="brand-tag">IA Antifraude</span>
+          </div>
+          <p class="brand-subtitle">Auditoria de Phishing, Robôs e Anúncios Reciclados</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="api-status-pill" class="status-pill status-pill--checking" role="status">
+          <span class="status-dot"></span>
+          <span id="api-status-text">Verificando motor de IA...</span>
+        </div>
+
+        <button
+          type="button"
+          id="theme-toggle"
+          class="btn-theme"
+          aria-label="Alternar entre modo escuro e modo claro"
+          title="Alternar tema"
+        >
+          <span id="theme-icon" aria-hidden="true">☀️</span>
+          <span id="theme-label">Modo Claro</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-layout">
+    <!-- Hero / Introdução Compacta -->
+    <section class="hero-banner" aria-label="Resumo da plataforma">
+      <div class="hero-content">
+        <h2>Verifique antes de comprar. Proteja-se contra golpes no e-commerce brasileiro.</h2>
+        <p>
+          Cole o link do anúncio, o título do produto e as avaliações dos compradores. Nosso motor
+          de Machine Learning em português identifica domínios clonados, robôs, notas infladas por
+          comentários vazios e vendedores que reciclam anúncios trocando o produto.
+        </p>
+      </div>
+      <div class="hero-badges">
+        <span class="pill-feature">🛡️ Detecção de Phishing</span>
+        <span class="pill-feature">🤖 Classificador NLP pt-BR</span>
+        <span class="pill-feature">🔄 Detector de Produto Trocado</span>
+      </div>
+    </section>
+
+    <!-- Demonstração Rápida (1 clique) -->
+    <section class="card demo-card" aria-labelledby="demo-heading">
+      <div class="card-header">
+        <div>
+          <h3 id="demo-heading">Demonstração Rápida (1 clique)</h3>
+          <p class="muted">
+            Carregue cenários reais de fraude ou de anúncios seguros e execute a auditoria automaticamente.
+          </p>
+        </div>
+      </div>
+
+      <div class="demo-grid">
+        <button type="button" class="demo-btn demo-btn--danger" data-demo="recycled">
+          <span class="demo-btn-icon" aria-hidden="true">🔄</span>
+          <span class="demo-btn-body">
+            <strong>Testar Anúncio Golpista (Produto Trocado)</strong>
+            <small>Link Shopee de Fone JBL com avaliações antigas de capinha + robôs</small>
+          </span>
+        </button>
+
+        <button type="button" class="demo-btn demo-btn--warning" data-demo="phishing">
+          <span class="demo-btn-icon" aria-hidden="true">🎣</span>
+          <span class="demo-btn-body">
+            <strong>Testar Link Falso (Phishing)</strong>
+            <small>URL falsa clonando o Mercado Livre sem HTTPS + spam</small>
+          </span>
+        </button>
+
+        <button type="button" class="demo-btn demo-btn--safe" data-demo="trusted">
+          <span class="demo-btn-icon" aria-hidden="true">✅</span>
+          <span class="demo-btn-body">
+            <strong>Testar Anúncio Confiável</strong>
+            <small>Domínio oficial verificado com avaliações reais detalhadas</small>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Formulário de Auditoria -->
+    <section class="card form-card" aria-labelledby="form-heading">
+      <div class="card-header">
+        <div>
+          <h3 id="form-heading">Dados do Anúncio para Auditoria</h3>
+          <p class="muted">Preencha os campos abaixo ou utilize um dos cenários de demonstração acima.</p>
+        </div>
+      </div>
+
+      <form id="audit-form" novalidate>
+        <div class="form-grid">
+          <div class="form-group form-group--full">
+            <label for="product-url">URL do Produto <span class="required">*</span></label>
+            <input
+              type="url"
+              id="product-url"
+              name="url"
+              placeholder="https://shopee.com.br/seu-produto-aqui"
+              autocomplete="off"
+              required
+            />
+            <small class="field-hint">
+              Deve iniciar com <code>http://</code> ou <code>https://</code>. Monitoramos Shopee, Mercado Livre, Amazon e Magalu.
+            </small>
+          </div>
+
+          <div class="form-group form-group--title">
+            <label for="product-title">Título do Anúncio <span class="required">*</span></label>
+            <input
+              type="text"
+              id="product-title"
+              name="product_title"
+              placeholder="Ex.: Fone de Ouvido Bluetooth JBL Tune 520BT Original"
+              required
+            />
+          </div>
+
+          <div class="form-group form-group--rating">
+            <label for="store-rating">Nota Exibida na Loja (0 a 5) <span class="required">*</span></label>
+            <div class="rating-input-wrap">
+              <input
+                type="number"
+                id="store-rating"
+                name="store_rating"
+                min="0"
+                max="5"
+                step="0.1"
+                value="4.8"
+                required
+              />
+              <span id="rating-stars-preview" class="stars-preview" aria-hidden="true">★★★★★</span>
+            </div>
+          </div>
+
+          <div class="form-group form-group--total">
+            <label for="total-store-reviews">Total de Avaliações na Loja <span class="optional-tag">(opcional)</span></label>
+            <input
+              type="number"
+              id="total-store-reviews"
+              name="total_store_reviews"
+              min="1"
+              max="10000000"
+              step="1"
+              placeholder="Ex.: 2450"
+            />
+            <small class="field-hint">Usado para calcular cobertura em produtos com milhares de comentários.</small>
+          </div>
+
+          <div class="form-group form-group--full">
+            <div class="label-row">
+              <label for="reviews-input">Comentários dos Compradores (cole direto da loja ou um por linha) <span class="required">*</span></label>
+              <div class="reviews-toolbar">
+                <label class="btn-upload" for="reviews-file-input" title="Importar centenas ou milhares de avaliações (.txt ou .csv)">
+                  📄 Importar .TXT / .CSV
+                </label>
+                <input type="file" id="reviews-file-input" accept=".txt,.csv,text/plain,text/csv" class="sr-only" />
+                <span id="reviews-counter" class="counter-badge">0 linhas</span>
+              </div>
+            </div>
+            <textarea
+              id="reviews-input"
+              name="reviews"
+              rows="8"
+              placeholder="Cole aqui o bloco copiado direto da Shopee, Mercado Livre, Amazon ou Magalu (ou um comentário por linha). Nosso limpador inteligente remove respostas do vendedor, curtidas e ruídos automaticamente!"
+              required
+            ></textarea>
+            <small class="field-hint">
+              💡 <strong>Dica para anúncios com milhares de avaliações:</strong> filtre na loja por <em>"1 a 3 estrelas"</em> e <em>"Com mídia"</em>, copie os blocos ou importe um arquivo <code>.csv</code>/<code>.txt</code> (até 5.000 linhas).
+            </small>
+          </div>
+        </div>
+
+        <div id="form-error" class="inline-alert inline-alert--danger hidden" role="alert"></div>
+
+        <div class="form-actions">
+          <button type="submit" id="submit-btn" class="btn btn-primary">
+            <span class="btn-spinner hidden" id="submit-spinner" aria-hidden="true"></span>
+            <span id="submit-btn-text">Auditar Anúncio com IA</span>
+          </button>
+          <button type="button" id="clear-btn" class="btn btn-secondary">Limpar Campos</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Painel de Resultados -->
+    <section id="results-section" class="results-section hidden" aria-live="polite">
+      <div class="section-divider">
+        <h2>Relatório da Auditoria Inteligente</h2>
+        <span id="audit-timestamp" class="muted"></span>
+      </div>
+
+      <!-- Linha Superior: Score de Risco + Nota Comparativa -->
+      <div class="results-top-grid">
+        <!-- Card Principal: Score de Risco -->
+        <article id="risk-main-card" class="card risk-card">
+          <div class="card-header-compact">
+            <span class="eyebrow">Score de Risco Geral</span>
+            <span id="risk-status-badge" class="status-badge">Anúncio Confiável</span>
+          </div>
+
+          <div class="risk-gauge-row">
+            <div class="gauge-wrapper" aria-label="Medidor de risco">
+              <svg class="gauge-svg" viewBox="0 0 120 120">
+                <circle class="gauge-track" cx="60" cy="60" r="50" />
+                <circle
+                  id="gauge-progress"
+                  class="gauge-progress"
+                  cx="60"
+                  cy="60"
+                  r="50"
+                  stroke-dasharray="314.16"
+                  stroke-dashoffset="314.16"
+                />
+              </svg>
+              <div class="gauge-center">
+                <strong id="risk-score-value">0%</strong>
+                <span>Risco</span>
+              </div>
+            </div>
+
+            <div class="risk-copy">
+              <p id="executive-summary" class="executive-summary"></p>
+              <div class="quick-metrics">
+                <div class="quick-metric">
+                  <span class="quick-metric-label">Domínio</span>
+                  <strong id="metric-domain">-</strong>
+                </div>
+                <div class="quick-metric">
+                  <span class="quick-metric-label">Protocolo</span>
+                  <strong id="metric-https">-</strong>
+                </div>
+                <div class="quick-metric">
+                  <span class="quick-metric-label">Similaridade</span>
+                  <strong id="metric-similarity">-</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card Comparativo: Nota na Loja vs Nota Real -->
+        <article class="card rating-card">
+          <div class="card-header-compact">
+            <span class="eyebrow">Recálculo Inteligente de Nota</span>
+            <span id="rating-diff-badge" class="diff-badge">0.0 ★</span>
+          </div>
+
+          <div class="rating-compare-grid">
+            <div class="rating-box">
+              <span class="rating-box-label">Nota na Loja</span>
+              <div class="rating-big-value" id="store-rating-display">0.0</div>
+              <div class="rating-stars" id="store-rating-stars" aria-hidden="true">☆☆☆☆☆</div>
+            </div>
+
+            <div class="rating-arrow" aria-hidden="true">→</div>
+
+            <div class="rating-box rating-box--ai">
+              <span class="rating-box-label">Nota Real pela IA</span>
+              <div class="rating-big-value" id="ai-rating-display">0.0</div>
+              <div class="rating-stars" id="ai-rating-stars" aria-hidden="true">☆☆☆☆☆</div>
+            </div>
+          </div>
+
+          <p id="rating-explanation" class="rating-explanation"></p>
+
+          <!-- Distribuição das avaliações -->
+          <div class="distribution-block">
+            <div class="distribution-header">
+              <span>Distribuição das Avaliações</span>
+              <span id="total-reviews-label" class="muted">0 analisadas</span>
+            </div>
+            <div class="distribution-bar" role="img" aria-label="Proporção de avaliações reais, vazias e spam">
+              <div id="bar-real" class="dist-segment dist-segment--real" style="width: 0%"></div>
+              <div id="bar-empty" class="dist-segment dist-segment--empty" style="width: 0%"></div>
+              <div id="bar-spam" class="dist-segment dist-segment--spam" style="width: 0%"></div>
+            </div>
+            <div class="distribution-legend">
+              <span><i class="dot dot--real"></i> Reais: <strong id="count-real">0</strong></span>
+              <span><i class="dot dot--empty"></i> Não Testou: <strong id="count-empty">0</strong></span>
+              <span><i class="dot dot--spam"></i> Robôs/Spam: <strong id="count-spam">0</strong></span>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Banner de Limpeza Inteligente (quando ruído de marketplace é removido) -->
+      <div id="parsing-banner" class="parsing-banner hidden">
+        <span class="parsing-banner-icon" aria-hidden="true">🧹</span>
+        <p id="parsing-banner-text"></p>
+      </div>
+
+      <!-- Auditoria Profunda: Prós, Contras, Amostra e Padrão Comportamental -->
+      <article class="card deep-card">
+        <div class="card-header">
+          <div>
+            <h3>Auditoria Profunda das Avaliações</h3>
+            <p class="muted">Extração de prós e defeitos reais, suficiência da amostra e sinais comportamentais.</p>
+          </div>
+          <span id="sample-level-badge" class="status-badge status-badge--safe">Amostra Inicial</span>
+        </div>
+
+        <div class="deep-metrics-row">
+          <div class="deep-stat">
+            <span class="deep-stat-label">Avaliações Únicas</span>
+            <strong id="deep-analyzed-count">0</strong>
+          </div>
+          <div class="deep-stat">
+            <span class="deep-stat-label">Média de Palavras</span>
+            <strong id="deep-avg-words">0</strong>
+          </div>
+          <div class="deep-stat">
+            <span class="deep-stat-label">Comentários Duplicados</span>
+            <strong id="deep-duplicates">0</strong>
+          </div>
+          <div class="deep-stat">
+            <span class="deep-stat-label">Cobertura da Loja</span>
+            <strong id="deep-coverage">—</strong>
+          </div>
+        </div>
+
+        <div class="deep-guidance-box">
+          <p id="deep-sample-guidance"></p>
+          <p id="deep-temporal-pattern" class="temporal-note"></p>
+        </div>
+
+        <div class="pros-cons-grid">
+          <div class="pros-box">
+            <h4>✅ Pontos Mais Elogiados (Prós)</h4>
+            <div id="pros-list" class="pros-list"></div>
+          </div>
+
+          <div class="cons-box">
+            <h4>⚠️ Defeitos e Ressalvas Relatadas (Contras)</h4>
+            <div id="cons-list" class="cons-list"></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Sinais de Alerta Detectados -->
+      <article class="card alerts-card">
+        <div class="card-header">
+          <div>
+            <h3>Sinais de Alerta Detectados</h3>
+            <p class="muted">Auditoria detalhada de segurança da URL, compatibilidade do produto e autenticidade.</p>
+          </div>
+        </div>
+        <div id="alerts-list" class="alerts-grid"></div>
+
+        <!-- Comparação Lexical do Detector de Anúncio Reciclado -->
+        <div id="recycled-details" class="lexical-panel">
+          <div class="lexical-col">
+            <span class="lexical-label">Palavras-chave do Título</span>
+            <div id="title-keywords-chips" class="chip-list"></div>
+          </div>
+          <div class="lexical-col">
+            <span class="lexical-label">Termos Mais Frequentes nos Comentários</span>
+            <div id="review-terms-chips" class="chip-list"></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Lista Individual dos Comentários Analisados -->
+      <article class="card reviews-card">
+        <div class="card-header reviews-header">
+          <div>
+            <h3>Avaliações Auditadas Individualmente</h3>
+            <p class="muted">Classificação gerada pelo modelo TF-IDF + Regressão Logística em português.</p>
+          </div>
+          <div class="filter-group" role="group" aria-label="Filtrar avaliações por classe">
+            <button type="button" class="filter-btn active" data-filter="all">Todos</button>
+            <button type="button" class="filter-btn" data-filter="real">✅ Reais</button>
+            <button type="button" class="filter-btn" data-filter="vazio_nao_testou">⚠️ Não Testou</button>
+            <button type="button" class="filter-btn" data-filter="spam_bot">🤖 Spam/Robô</button>
+          </div>
+        </div>
+
+        <div id="analyzed-reviews-list" class="reviews-list"></div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p><strong>FakeReview BR</strong> — Sistema Inteligente de Segurança para E-commerce Brasileiro.</p>
+      <p class="muted">FastAPI • Scikit-Learn NLP • Pronto para Firebase Hosting</p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

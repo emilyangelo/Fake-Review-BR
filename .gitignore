@@ -1,0 +1,31 @@
+# Ambientes virtuais Python
+.venv/
+venv/
+env/
+
+# Cache e artefatos Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Modelo treinado localmente (gerado automaticamente por `python train_model.py` no build)
+model_reviews.pkl
+
+# Firebase CLI / caches locais
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+ui-debug.log
+
+# Variáveis de ambiente e segredos
+.env
+.env.*
+
+# Arquivos de sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.agent/
