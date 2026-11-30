@@ -5,7 +5,8 @@ Servidor principal de auditoria inteligente para e-commerce brasileiro.
 Inclui:
 - Análise heurística de segurança de URLs e detecção de phishing;
 - Parser inteligente de copy-paste da Shopee, Mercado Livre, Amazon e Magalu;
-- Classificação NLP (TF-IDF + Regressão Logística) em pt-BR;
+- Classificação por Aprendizado Supervisionado (TF-IDF + Regressão Logística / Árvore de Decisão) em pt-BR;
+- Exposição de metadados e métricas do modelo via /api/health e /api/model-info;
 - Detector de anúncio reciclado (troca de produto);
 - Auditoria profunda: prós/contras, duplicatas, padrão temporal e suficiência amostral;
 - Recálculo de nota real filtrada pela IA.
@@ -14,6 +15,7 @@ Inclui:
 from __future__ import annotations
 
 import ipaddress
+import json
 import re
 import unicodedata
 from collections import Counter
@@ -34,10 +36,11 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "model_reviews.pkl"
+METADATA_PATH = BASE_DIR / "model_metadata.json"
 PUBLIC_DIR = BASE_DIR / "public"
 
-# Estado global do modelo de ML carregado na inicialização
-ml_state: dict[str, Any] = {"model": None}
+# Estado global do modelo de ML e metadados carregados na inicialização
+ml_state: dict[str, Any] = {"model": None, "metadata": None}
 
 # Domínios oficiais monitorados de grandes marketplaces brasileiros
 OFFICIAL_DOMAINS: tuple[str, ...] = (
@@ -209,7 +212,7 @@ CATEGORY_LABELS_PT: dict[str, str] = {
 }
 
 CLASS_LABELS_PT: dict[str, str] = {
-    "real": "Opinião Real",
+    "legitimo": "Avaliação Legítima",
     "vazio_nao_testou": "Não Testou",
     "spam_bot": "Suspeito / Spam",
 }
@@ -404,7 +407,7 @@ class ReviewPredictionItem(BaseModel):
     author: str | None = None
     date: str | None = None
     variation: str | None = None
-    predicted_class: Literal["real", "vazio_nao_testou", "spam_bot"]
+    predicted_class: Literal["legitimo", "vazio_nao_testou", "spam_bot"]
     label: str
     confidence: float
     probabilities: dict[str, float]
@@ -452,6 +455,7 @@ class AnalyzeResponse(BaseModel):
     deep_analysis: DeepReviewAnalysis
     alerts: list[AlertItem]
     analyzed_reviews: list[ReviewPredictionItem]
+    model_info: dict[str, Any] | None = None
 
 
 def normalize_text(text: str) -> str:
@@ -848,10 +852,12 @@ def analyze_reviews_ml(
     """Classifica cada avaliação limpa com o modelo Scikit-Learn carregado."""
     texts = [item.text for item in parsed_reviews]
     proba_matrix = model.predict_proba(texts)
-    classes: list[str] = list(model.classes_)
+    raw_classes: list[str] = [str(c) for c in model.classes_]
+    # Compatibilidade defensiva caso um modelo antigo tenha usado o rótulo "real"
+    classes: list[str] = ["legitimo" if c == "real" else c for c in raw_classes]
 
     items: list[ReviewPredictionItem] = []
-    counts = {"real": 0, "vazio_nao_testou": 0, "spam_bot": 0}
+    counts = {"legitimo": 0, "vazio_nao_testou": 0, "spam_bot": 0}
 
     for parsed, probas in zip(parsed_reviews, proba_matrix):
         prob_map = {cls_name: round(float(prob) * 100, 1) for cls_name, prob in zip(classes, probas)}
@@ -877,10 +883,10 @@ def analyze_reviews_ml(
     total = len(items)
     summary = ReviewsSummary(
         total=total,
-        real_count=counts["real"],
+        real_count=counts["legitimo"],
         empty_count=counts["vazio_nao_testou"],
         spam_count=counts["spam_bot"],
-        real_rate=round((counts["real"] / total) * 100, 1),
+        real_rate=round((counts["legitimo"] / total) * 100, 1),
         empty_rate=round((counts["vazio_nao_testou"] / total) * 100, 1),
         spam_rate=round((counts["spam_bot"] / total) * 100, 1),
     )
@@ -944,8 +950,8 @@ def analyze_deep_reviews(
         guidance=guidance,
     )
 
-    # 2. Extração de Prós e Contras nas avaliações reais
-    real_reviews = [r for r in analyzed_reviews if r.predicted_class == "real"]
+    # 2. Extração de Prós e Contras nas avaliações legítimas
+    real_reviews = [r for r in analyzed_reviews if r.predicted_class == "legitimo"]
     target_reviews = real_reviews if real_reviews else analyzed_reviews
 
     pro_counts: Counter[str] = Counter()
@@ -1090,7 +1096,7 @@ def analyze_recycled_listing(
     title_tokens = tokenize_keywords(product_title)
     title_stems = {simple_stem(tok) for tok in title_tokens}
 
-    real_texts = [item.text for item in analyzed_reviews if item.predicted_class == "real"]
+    real_texts = [item.text for item in analyzed_reviews if item.predicted_class == "legitimo"]
     non_spam_texts = [item.text for item in analyzed_reviews if item.predicted_class != "spam_bot"]
     corpus_texts = real_texts if real_texts else (non_spam_texts or [item.text for item in analyzed_reviews])
 
@@ -1474,26 +1480,65 @@ def build_risk_assessment(
     return overall_risk, risk_level, status_badge, executive_summary, alerts
 
 
+def _load_model_metadata(model: Any) -> dict[str, Any]:
+    """Carrega os metadados do modelo de model_metadata.json ou infere a partir do pipeline."""
+    if METADATA_PATH.exists():
+        try:
+            loaded = json.loads(METADATA_PATH.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                return loaded
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"[FakeReview BR] AVISO: Erro ao ler {METADATA_PATH}: {exc}")
+
+    classifier = None
+    if hasattr(model, "named_steps"):
+        classifier = model.named_steps.get("classifier")
+    sklearn_class = type(classifier).__name__ if classifier is not None else type(model).__name__
+
+    name_map = {
+        "LogisticRegression": ("logistic_regression", "Regressão Logística"),
+        "DecisionTreeClassifier": ("decision_tree", "Árvore de Decisão"),
+    }
+    alg_key, alg_name = name_map.get(sklearn_class, (sklearn_class.lower(), sklearn_class))
+
+    return {
+        "paradigm": "Aprendizado Supervisionado (Classificação)",
+        "task": "Classificação Multiclasse de Avaliações (NLP pt-BR)",
+        "algorithm_key": alg_key,
+        "algorithm_name": alg_name,
+        "sklearn_class": sklearn_class,
+        "vectorizer": "TF-IDF (Palavras 1-2 n-grams + Caracteres 3-5 n-grams)",
+        "classes": [str(c) for c in getattr(model, "classes_", [])],
+        "dataset_size": None,
+        "test_accuracy": None,
+    }
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Carrega o modelo de Machine Learning na inicialização do servidor."""
+    """Carrega o modelo de Machine Learning e seus metadados na inicialização do servidor."""
     if MODEL_PATH.exists():
-        ml_state["model"] = joblib.load(MODEL_PATH)
-        print(f"[FakeReview BR] Modelo de ML carregado com sucesso: {MODEL_PATH}")
+        model = joblib.load(MODEL_PATH)
+        ml_state["model"] = model
+        ml_state["metadata"] = _load_model_metadata(model)
+        alg_name = ml_state["metadata"].get("algorithm_name", "Desconhecido")
+        print(f"[FakeReview BR] Modelo de ML carregado com sucesso: {MODEL_PATH} ({alg_name})")
     else:
         ml_state["model"] = None
+        ml_state["metadata"] = None
         print(
             f"[FakeReview BR] AVISO: Modelo não encontrado em {MODEL_PATH}. "
             "Execute 'python train_model.py' para gerar o arquivo."
         )
     yield
     ml_state["model"] = None
+    ml_state["metadata"] = None
 
 
 app = FastAPI(
     title="FakeReview BR API",
     description="API inteligente de detecção de links falsos (phishing), comentários de robôs e anúncios reciclados.",
-    version="1.1.0",
+    version="1.2.0",
     lifespan=lifespan,
 )
 
@@ -1508,13 +1553,30 @@ app.add_middleware(
 
 @app.get("/api/health")
 def health_check() -> dict[str, Any]:
-    """Verifica a disponibilidade da API e do modelo de Machine Learning."""
+    """Verifica a disponibilidade da API, do modelo de Machine Learning e seus metadados."""
     model = ml_state.get("model")
+    metadata = ml_state.get("metadata")
     return {
         "status": "ok",
         "model_loaded": model is not None,
-        "classes": list(model.classes_) if model is not None else [],
+        "classes": [str(c) for c in model.classes_] if model is not None else [],
+        "model_info": metadata,
     }
+
+
+@app.get("/api/model-info")
+def get_model_info() -> dict[str, Any]:
+    """Retorna os metadados de Aprendizado Supervisionado (algoritmo, acurácia, dataset e comparação)."""
+    metadata = ml_state.get("metadata")
+    if ml_state.get("model") is None or metadata is None:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "O modelo de Machine Learning (model_reviews.pkl) não está carregado. "
+                "Execute 'python train_model.py' e reinicie o servidor."
+            ),
+        )
+    return metadata
 
 
 @app.post("/api/analyze", response_model=AnalyzeResponse)
@@ -1570,6 +1632,7 @@ def analyze_listing(payload: AnalyzeRequest) -> AnalyzeResponse:
         deep_analysis=deep_analysis,
         alerts=alerts,
         analyzed_reviews=analyzed_reviews,
+        model_info=ml_state.get("metadata"),
     )
 
 

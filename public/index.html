@@ -9,7 +9,7 @@
     content="Detecte links de lojas falsas (phishing), avaliações de robôs, comentários vazios e golpes de anúncio reciclado com Inteligência Artificial."
   />
   <link rel="icon" type="image/jpeg" href="logo.jpg" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -34,10 +34,16 @@
       </div>
 
       <div class="topbar-actions">
-        <div id="api-status-pill" class="status-pill status-pill--checking" role="status">
+        <button
+          type="button"
+          id="api-status-pill"
+          class="status-pill status-pill--checking"
+          title="Clique para configurar a URL da API (Render) ou testar /api/health"
+          aria-label="Configurar URL da API e verificar status do motor de IA"
+        >
           <span class="status-dot"></span>
           <span id="api-status-text">Verificando motor de IA...</span>
-        </div>
+        </button>
 
         <button
           type="button"
@@ -216,8 +222,22 @@
     <!-- Painel de Resultados -->
     <section id="results-section" class="results-section hidden" aria-live="polite">
       <div class="section-divider">
-        <h2>Relatório da Auditoria Inteligente</h2>
-        <span id="audit-timestamp" class="muted"></span>
+        <div>
+          <h2>Relatório da Auditoria Inteligente</h2>
+          <div id="results-ml-badge" class="ml-info-badge">
+            Modelo: Aprendizado Supervisionado (Classificação) • Algoritmo: Regressão Logística
+          </div>
+        </div>
+        <div class="results-header-meta">
+          <span id="execution-mode-badge" class="mode-badge hidden"></span>
+          <span id="audit-timestamp" class="muted"></span>
+        </div>
+      </div>
+
+      <!-- Aviso discreto quando o Modo Local (Offline) assume como fallback -->
+      <div id="local-fallback-banner" class="local-mode-banner hidden" role="status">
+        <span class="local-mode-banner-icon" aria-hidden="true">⚡</span>
+        <p id="local-fallback-banner-text"></p>
       </div>
 
       <!-- Linha Superior: Score de Risco + Nota Comparativa -->
@@ -306,7 +326,7 @@
               <div id="bar-spam" class="dist-segment dist-segment--spam" style="width: 0%"></div>
             </div>
             <div class="distribution-legend">
-              <span><i class="dot dot--real"></i> Reais: <strong id="count-real">0</strong></span>
+              <span><i class="dot dot--real"></i> Legítimas: <strong id="count-real">0</strong></span>
               <span><i class="dot dot--empty"></i> Não Testou: <strong id="count-empty">0</strong></span>
               <span><i class="dot dot--spam"></i> Robôs/Spam: <strong id="count-spam">0</strong></span>
             </div>
@@ -395,11 +415,11 @@
         <div class="card-header reviews-header">
           <div>
             <h3>Avaliações Auditadas Individualmente</h3>
-            <p class="muted">Classificação gerada pelo modelo TF-IDF + Regressão Logística em português.</p>
+            <p class="muted">Classificação por Aprendizado Supervisionado (TF-IDF + Regressão Logística / Árvore de Decisão) em português.</p>
           </div>
           <div class="filter-group" role="group" aria-label="Filtrar avaliações por classe">
             <button type="button" class="filter-btn active" data-filter="all">Todos</button>
-            <button type="button" class="filter-btn" data-filter="real">✅ Reais</button>
+            <button type="button" class="filter-btn" data-filter="legitimo">✅ Legítimas</button>
             <button type="button" class="filter-btn" data-filter="vazio_nao_testou">⚠️ Não Testou</button>
             <button type="button" class="filter-btn" data-filter="spam_bot">🤖 Spam/Robô</button>
           </div>
@@ -410,13 +430,56 @@
     </section>
   </main>
 
+  <!-- Modal: Configuração da URL do Backend (Render) + Teste /api/health -->
+  <div id="api-config-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="api-modal-title">
+    <div id="api-modal-backdrop" class="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 id="api-modal-title">Configurar URL da API (Render)</h3>
+          <p class="muted">Salve a URL pública do backend FastAPI no navegador e valide a conexão via <code>/api/health</code>.</p>
+        </div>
+        <button type="button" id="api-modal-close" class="modal-close-btn" aria-label="Fechar janela">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <p id="api-current-mode-text" class="api-mode-current"></p>
+
+        <div class="form-group">
+          <label for="api-url-input">URL Pública do Backend (Render)</label>
+          <input
+            type="url"
+            id="api-url-input"
+            placeholder="https://fakereview-br-api.onrender.com"
+            autocomplete="off"
+          />
+          <small class="field-hint">
+            Informe a URL base sem barra <code>/</code> no final. Se o backend estiver offline ou não configurado, o sistema utiliza automaticamente o <strong>Modo Local (Offline)</strong> no navegador.
+          </small>
+        </div>
+
+        <div id="api-test-feedback" class="api-feedback hidden" role="status"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="api-save-test-btn" class="btn btn-primary">Salvar e Testar /api/health</button>
+        <button type="button" id="api-clear-url-btn" class="btn btn-secondary">Usar Modo Local (Offline)</button>
+      </div>
+    </div>
+  </div>
+
   <footer class="footer">
     <div class="container footer-inner">
-      <p><strong>FakeReview BR</strong> — Sistema Inteligente de Segurança para E-commerce Brasileiro.</p>
-      <p class="muted">FastAPI • Scikit-Learn NLP • Pronto para Firebase Hosting</p>
+      <div>
+        <p><strong>FakeReview BR</strong> — Sistema Inteligente de Segurança para E-commerce Brasileiro.</p>
+        <p id="footer-ml-badge" class="footer-ml-badge">
+          Modelo: Aprendizado Supervisionado (Classificação) • Algoritmo: Regressão Logística / Árvore de Decisão
+        </p>
+      </div>
+      <p class="muted">FastAPI • Scikit-Learn NLP • Firebase Hosting + Render</p>
     </div>
   </footer>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

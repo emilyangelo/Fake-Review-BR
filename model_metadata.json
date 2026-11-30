@@ -1,0 +1,46 @@
+{
+  "paradigm": "Aprendizado Supervisionado (Classificação)",
+  "task": "Classificação Multiclasse de Avaliações (NLP pt-BR)",
+  "algorithm_key": "logistic_regression",
+  "algorithm_name": "Regressão Logística",
+  "sklearn_class": "LogisticRegression",
+  "vectorizer": "TF-IDF (Palavras 1-2 n-grams + Caracteres 3-5 n-grams)",
+  "classes": [
+    "legitimo",
+    "spam_bot",
+    "vazio_nao_testou"
+  ],
+  "dataset_size": 180,
+  "train_size": 144,
+  "test_size": 36,
+  "test_split_ratio": 0.2,
+  "feature_count": 6256,
+  "train_feature_count": 5270,
+  "test_accuracy": 91.67,
+  "cv_accuracy_mean": 93.33,
+  "cv_accuracy_std": 5.15,
+  "class_distribution": {
+    "legitimo": 70,
+    "spam_bot": 55,
+    "vazio_nao_testou": 55
+  },
+  "comparison": {
+    "logistic_regression": {
+      "algorithm_key": "logistic_regression",
+      "algorithm_name": "Regressão Logística",
+      "sklearn_class": "LogisticRegression",
+      "test_accuracy": 91.67,
+      "cv_accuracy_mean": 93.33,
+      "cv_accuracy_std": 5.15
+    },
+    "decision_tree": {
+      "algorithm_key": "decision_tree",
+      "algorithm_name": "Árvore de Decisão",
+      "sklearn_class": "DecisionTreeClassifier",
+      "test_accuracy": 86.11,
+      "cv_accuracy_mean": 81.67,
+      "cv_accuracy_std": 9.4
+    }
+  },
+  "trained_at": "2026-11-30T01:23:48.956487+00:00"
+}

@@ -1,16 +1,32 @@
 """
-FakeReview BR - Script de Treinamento do Modelo de Machine Learning (NLP em pt-BR).
+FakeReview BR - Script de Treinamento Supervisionado (NLP em pt-BR).
 
-Gera um dataset realista de avaliações de e-commerce brasileiro rotuladas em três classes:
-- real: Avaliações genuínas com detalhes reais de uso, prós, contras e percepção de qualidade.
-- vazio_nao_testou: Comentários sem avaliação real do produto (ex.: "chegou rápido, ainda não testei").
-- spam_bot: Comentários automatizados, spam genérico, repetição de adjetivos ou textos aleatórios.
+Paradigma: Aprendizado Supervisionado (Classificação Multiclasse)
+- Features (X): Textos das avaliações vetorizados com TF-IDF (n-gramas de palavras e caracteres).
+- Rótulos (Y): Classes supervisionadas atribuídas a cada avaliação:
+    * legitimo: Avaliações genuínas com detalhes reais de uso, prós, contras e percepção de qualidade.
+    * vazio_nao_testou: Comentários sem avaliação real do produto (ex.: "chegou rápido, ainda não testei").
+    * spam_bot: Comentários automatizados, spam genérico, repetição de adjetivos ou textos aleatórios.
+- Validação: Separação explícita em Conjunto de Treino e Conjunto de Teste (`train_test_split`)
+  e Validação Cruzada Estratificada (5-fold).
+- Algoritmos suportados (comparáveis ou selecionáveis via CLI):
+    * Regressão Logística (`LogisticRegression`)
+    * Árvore de Decisão (`DecisionTreeClassifier`)
 
-Treina um pipeline Scikit-Learn (TF-IDF de palavras + caracteres + Regressão Logística)
-e persiste o modelo em `model_reviews.pkl` com Joblib.
+Uso:
+    python train_model.py                              # Compara os dois algoritmos e salva o melhor
+    python train_model.py --algorithm logistic_regression
+    python train_model.py --algorithm decision_tree
 """
 
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import json
 from pathlib import Path
+from typing import Any
+
 import joblib
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -18,14 +34,34 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, classification_report
 from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
 from sklearn.pipeline import FeatureUnion, Pipeline
+from sklearn.tree import DecisionTreeClassifier
 
-MODEL_PATH = Path(__file__).resolve().parent / "model_reviews.pkl"
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = BASE_DIR / "model_reviews.pkl"
+METADATA_PATH = BASE_DIR / "model_metadata.json"
+
+ALGORITHM_LABELS: dict[str, dict[str, str]] = {
+    "logistic_regression": {
+        "name": "Regressão Logística",
+        "sklearn_class": "LogisticRegression",
+    },
+    "decision_tree": {
+        "name": "Árvore de Decisão",
+        "sklearn_class": "DecisionTreeClassifier",
+    },
+}
 
 
 def build_dataset() -> pd.DataFrame:
-    """Cria um dataset balanceado e realista de avaliações de e-commerce em pt-BR."""
+    """
+    Cria um dataset rotulado e realista de avaliações de e-commerce em pt-BR.
 
-    real_reviews = [
+    Retorna um DataFrame com:
+    - coluna `text`: entrada bruta que dará origem às Features (X) via TF-IDF;
+    - coluna `label`: Rótulos (Y) das classes `legitimo`, `vazio_nao_testou` e `spam_bot`.
+    """
+
+    legitimo_reviews = [
         "Uso o fone há duas semanas para trabalhar e o cancelamento de ruído realmente abafa o barulho do escritório.",
         "A bateria durou cerca de 28 horas com volume moderado, bem próximo do prometido pelo fabricante.",
         "O acabamento é muito bom pelo preço, mas o cabo USB que acompanha poderia ser um pouco mais longo.",
@@ -215,7 +251,7 @@ def build_dataset() -> pd.DataFrame:
     ]
 
     data = (
-        [{"text": text, "label": "real"} for text in real_reviews]
+        [{"text": text, "label": "legitimo"} for text in legitimo_reviews]
         + [{"text": text, "label": "vazio_nao_testou"} for text in empty_not_tested_reviews]
         + [{"text": text, "label": "spam_bot"} for text in spam_bot_reviews]
     )
@@ -224,10 +260,13 @@ def build_dataset() -> pd.DataFrame:
     return df.sample(frac=1.0, random_state=42).reset_index(drop=True)
 
 
-def build_pipeline() -> Pipeline:
-    """Constrói o pipeline de NLP combinando n-gramas de palavras e de caracteres."""
-
-    features = FeatureUnion(
+def build_vectorizer() -> FeatureUnion:
+    """
+    Constrói o extrator de Features (X) baseado em TF-IDF:
+    - word_tfidf: n-gramas de palavras (1 a 2) para expressões típicas do e-commerce brasileiro.
+    - char_tfidf: n-gramas de caracteres (3 a 5) para capturar gírias, erros e padrões de bots.
+    """
+    return FeatureUnion(
         transformer_list=[
             (
                 "word_tfidf",
@@ -255,65 +294,223 @@ def build_pipeline() -> Pipeline:
         ]
     )
 
-    classifier = LogisticRegression(
-        max_iter=1500,
-        C=3.0,
-        class_weight="balanced",
-        random_state=42,
-    )
 
+def build_classifier(algorithm_key: str) -> LogisticRegression | DecisionTreeClassifier:
+    """Instancia o algoritmo de classificação supervisionada selecionado."""
+    if algorithm_key == "logistic_regression":
+        return LogisticRegression(
+            max_iter=1500,
+            C=3.0,
+            class_weight="balanced",
+            random_state=42,
+        )
+    if algorithm_key == "decision_tree":
+        return DecisionTreeClassifier(
+            criterion="gini",
+            max_depth=16,
+            min_samples_split=4,
+            min_samples_leaf=2,
+            class_weight="balanced",
+            random_state=42,
+        )
+    raise ValueError(f"Algoritmo não suportado: {algorithm_key}")
+
+
+def build_pipeline(algorithm_key: str = "logistic_regression") -> Pipeline:
+    """Monta o pipeline supervisionado: Extração de Features TF-IDF (X) -> Classificador."""
     return Pipeline(
         steps=[
-            ("features", features),
-            ("classifier", classifier),
+            ("features", build_vectorizer()),
+            ("classifier", build_classifier(algorithm_key)),
         ]
     )
 
 
-def train_and_save() -> None:
-    """Executa o treinamento, validação e persistência do modelo em disco."""
-    print("=== FakeReview BR | Treinamento do Modelo de NLP ===")
+def evaluate_algorithm(
+    algorithm_key: str,
+    X_train: pd.Series,
+    X_test: pd.Series,
+    Y_train: pd.Series,
+    Y_test: pd.Series,
+    X_all: pd.Series,
+    Y_all: pd.Series,
+) -> dict[str, Any]:
+    """Treina no conjunto de treino, avalia no conjunto de teste e calcula validação cruzada."""
+    info = ALGORITHM_LABELS[algorithm_key]
+    print(f"\n--- Avaliando Algoritmo: {info['name']} ({info['sklearn_class']}) ---")
 
+    pipeline = build_pipeline(algorithm_key)
+    pipeline.fit(X_train, Y_train)
+
+    Y_pred = pipeline.predict(X_test)
+    test_acc = float(accuracy_score(Y_test, Y_pred))
+
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    cv_scores = cross_val_score(build_pipeline(algorithm_key), X_all, Y_all, cv=cv, scoring="accuracy")
+    cv_mean = float(cv_scores.mean())
+    cv_std = float(cv_scores.std())
+
+    print(f"Acurácia no Conjunto de Teste ({len(X_test)} amostras): {test_acc * 100:.2f}%")
+    print(f"Validação Cruzada (5-fold): {cv_mean * 100:.2f}% (+/- {cv_std * 100:.2f}%)")
+    print("\nRelatório de Classificação (Conjunto de Teste):")
+    print(classification_report(Y_test, Y_pred, digits=3))
+
+    return {
+        "algorithm_key": algorithm_key,
+        "algorithm_name": info["name"],
+        "sklearn_class": info["sklearn_class"],
+        "test_accuracy": round(test_acc * 100, 2),
+        "cv_accuracy_mean": round(cv_mean * 100, 2),
+        "cv_accuracy_std": round(cv_std * 100, 2),
+    }
+
+
+def train_and_save(algorithm: str = "compare", test_size: float = 0.2) -> dict[str, Any]:
+    """
+    Executa o fluxo completo de Aprendizado Supervisionado (Classificação):
+    1. Carregamento do dataset rotulado;
+    2. Separação entre Features (X) e Rótulos (Y);
+    3. Divisão em Conjunto de Treino e Conjunto de Teste (`train_test_split`);
+    4. Vetorização TF-IDF e treinamento/comparação de classificadores;
+    5. Persistência do modelo (`model_reviews.pkl`) e metadados (`model_metadata.json`).
+    """
+    print("=" * 68)
+    print("FakeReview BR | Aprendizado Supervisionado (Classificação NLP pt-BR)")
+    print("=" * 68)
+
+    # 1. Dataset rotulado
     df = build_dataset()
-    print(f"\nTotal de amostras geradas: {len(df)}")
-    print("Distribuição por classe:")
-    for label, count in df["label"].value_counts().items():
-        print(f"  - {label}: {count}")
+    class_distribution = {str(k): int(v) for k, v in df["label"].value_counts().items()}
 
-    X = df["text"]
-    y = df["label"]
+    print(f"\n[1] Dataset Rotulado: {len(df)} avaliações no total")
+    print("    Distribuição dos Rótulos (Y):")
+    for label, count in class_distribution.items():
+        print(f"      - {label}: {count} amostras")
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X,
-        y,
-        test_size=0.2,
-        stratify=y,
+    # 2. Separação explícita entre Features (X) e Rótulos (Y)
+    X_text: pd.Series = df["text"]  # Textos brutos que serão vetorizados com TF-IDF -> Matriz X
+    Y_labels: pd.Series = df["label"]  # Classes supervisionadas: legitimo, spam_bot, vazio_nao_testou
+
+    # 3. Divisão estratificada em Conjunto de Treino e Conjunto de Teste
+    X_train, X_test, Y_train, Y_test = train_test_split(
+        X_text,
+        Y_labels,
+        test_size=test_size,
+        stratify=Y_labels,
         random_state=42,
     )
 
-    eval_pipeline = build_pipeline()
-    eval_pipeline.fit(X_train, y_train)
-    y_pred = eval_pipeline.predict(X_test)
+    # Demonstração explícita da vetorização TF-IDF (textos -> matriz numérica de Features X)
+    preview_vectorizer = build_vectorizer()
+    X_train_tfidf = preview_vectorizer.fit_transform(X_train)
+    X_test_tfidf = preview_vectorizer.transform(X_test)
+    feature_count = int(X_train_tfidf.shape[1])
 
-    acc = accuracy_score(y_test, y_pred)
-    print(f"\nAcurácia no conjunto de validação (20%): {acc * 100:.2f}%")
-    print("\nRelatório de Classificação:")
-    print(classification_report(y_test, y_pred, digits=3))
+    print(f"\n[2] Separação Treino / Teste (train_test_split, test_size={test_size:.0%}):")
+    print(f"      - Conjunto de Treino (X_train, Y_train): {len(X_train)} amostras")
+    print(f"      - Conjunto de Teste  (X_test,  Y_test):  {len(X_test)} amostras")
+    print(f"      - Matriz de Features TF-IDF (X_train):   {X_train_tfidf.shape}")
+    print(f"      - Matriz de Features TF-IDF (X_test):    {X_test_tfidf.shape}")
 
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-    cv_scores = cross_val_score(build_pipeline(), X, y, cv=cv, scoring="accuracy")
+    # 4. Treinamento e comparação entre Regressão Logística e Árvore de Decisão
+    if algorithm == "compare":
+        candidates = ["logistic_regression", "decision_tree"]
+    else:
+        candidates = [algorithm]
+
+    results: dict[str, dict[str, Any]] = {}
+    for alg_key in candidates:
+        results[alg_key] = evaluate_algorithm(
+            algorithm_key=alg_key,
+            X_train=X_train,
+            X_test=X_test,
+            Y_train=Y_train,
+            Y_test=Y_test,
+            X_all=X_text,
+            Y_all=Y_labels,
+        )
+
+    if len(results) > 1:
+        print("\n[3] Resumo Comparativo (Conjunto de Teste e Validação Cruzada):")
+        print(f"    {'Algoritmo':<25} | {'Acurácia Teste':>15} | {'CV 5-fold':>18}")
+        print("    " + "-" * 64)
+        for res in results.values():
+            print(
+                f"    {res['algorithm_name']:<25} | "
+                f"{res['test_accuracy']:>14.2f}% | "
+                f"{res['cv_accuracy_mean']:>7.2f}% (+/- {res['cv_accuracy_std']:.2f}%)"
+            )
+
+    # Seleciona o melhor algoritmo por acurácia no teste (desempate por média da validação cruzada)
+    selected_key = max(
+        results.keys(),
+        key=lambda k: (results[k]["test_accuracy"], results[k]["cv_accuracy_mean"]),
+    )
+    selected_metrics = results[selected_key]
+
     print(
-        f"Validação Cruzada (5-fold): {cv_scores.mean() * 100:.2f}% "
-        f"(+/- {cv_scores.std() * 100:.2f}%)"
+        f"\n[4] Algoritmo selecionado para produção: {selected_metrics['algorithm_name']} "
+        f"({selected_metrics['sklearn_class']}) — Acurácia no Teste: {selected_metrics['test_accuracy']:.2f}%"
     )
 
-    # Treina o modelo final com 100% dos dados para máxima capacidade de generalização
-    final_pipeline = build_pipeline()
-    final_pipeline.fit(X, y)
+    # 5. Treina o modelo final escolhido com 100% do dataset para máxima generalização
+    final_pipeline = build_pipeline(selected_key)
+    final_pipeline.fit(X_text, Y_labels)
 
+    final_features = final_pipeline.named_steps["features"].transform(X_text)
     joblib.dump(final_pipeline, MODEL_PATH)
-    print(f"\nModelo salvo com sucesso em: {MODEL_PATH}")
+
+    metadata: dict[str, Any] = {
+        "paradigm": "Aprendizado Supervisionado (Classificação)",
+        "task": "Classificação Multiclasse de Avaliações (NLP pt-BR)",
+        "algorithm_key": selected_metrics["algorithm_key"],
+        "algorithm_name": selected_metrics["algorithm_name"],
+        "sklearn_class": selected_metrics["sklearn_class"],
+        "vectorizer": "TF-IDF (Palavras 1-2 n-grams + Caracteres 3-5 n-grams)",
+        "classes": [str(c) for c in final_pipeline.classes_],
+        "dataset_size": int(len(df)),
+        "train_size": int(len(X_train)),
+        "test_size": int(len(X_test)),
+        "test_split_ratio": test_size,
+        "feature_count": int(final_features.shape[1]),
+        "train_feature_count": feature_count,
+        "test_accuracy": selected_metrics["test_accuracy"],
+        "cv_accuracy_mean": selected_metrics["cv_accuracy_mean"],
+        "cv_accuracy_std": selected_metrics["cv_accuracy_std"],
+        "class_distribution": class_distribution,
+        "comparison": results,
+        "trained_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+    METADATA_PATH.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    print(f"\n[5] Modelo salvo com sucesso em:    {MODEL_PATH}")
+    print(f"    Metadados salvos com sucesso em: {METADATA_PATH}")
+    return metadata
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Treina e compara modelos de Aprendizado Supervisionado do FakeReview BR."
+    )
+    parser.add_argument(
+        "--algorithm",
+        choices=["compare", "logistic_regression", "decision_tree"],
+        default="compare",
+        help=(
+            "Algoritmo de classificação: 'logistic_regression' (Regressão Logística), "
+            "'decision_tree' (Árvore de Decisão) ou 'compare' para comparar ambos e salvar o melhor."
+        ),
+    )
+    parser.add_argument(
+        "--test-size",
+        type=float,
+        default=0.2,
+        help="Proporção do conjunto de teste no train_test_split (padrão: 0.2 = 20%%).",
+    )
+    return parser.parse_args()
 
 
 if __name__ == "__main__":
-    train_and_save()
+    args = parse_args()
+    train_and_save(algorithm=args.algorithm, test_size=args.test_size)
